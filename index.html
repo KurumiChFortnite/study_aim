@@ -750,7 +750,19 @@ function saveMenuSelections(){
  try{localStorage.setItem(STORAGE.menuSelections,JSON.stringify(value));}catch(e){console.warn('メニュー選択設定を保存できませんでした:',e);}
 }
 function keyName(code){return ({Mouse0:'マウス左ボタン',Mouse1:'マウス中央ボタン',Mouse2:'マウス右ボタン',Mouse3:'マウス戻るボタン',Mouse4:'マウス進むボタン'})[code]||code.replace('Key','').replace('Digit','').replace('Space','スペース').replace('Arrow','矢印');}
-function loadSettings(){try{settings={...DEFAULT_SETTINGS,...JSON.parse(localStorage.getItem(STORAGE.settings)||'{}')}}catch{settings={...DEFAULT_SETTINGS}}if(!FPS_LIMITS.includes(settings.fpsLimit))settings.fpsLimit=0;if(!RENDER_QUALITIES.includes(settings.renderQuality))settings.renderQuality=1;settings.sensitivity=normalizeSensitivity(settings.sensitivity);if(!RETICLE_PRESETS.includes(settings.reticlePreset))settings.reticlePreset='classic';if(typeof settings.reticleCode!=='string')settings.reticleCode='';if(settings.reticlePreset==='valorant'){try{parseValorantReticle(settings.reticleCode);}catch{settings.reticlePreset='classic';settings.reticleCode='';}}}
+function loadSettings(){
+ try{settings={...DEFAULT_SETTINGS,...JSON.parse(localStorage.getItem(STORAGE.settings)||'{}')}}catch{settings={...DEFAULT_SETTINGS}}
+ // 旧版はSpaceが初期値で、発射設定のない期間も保存データに残っていた。
+ // 新しい設定画面で保存したSpaceとは区別して、旧初期値だけを移行する。
+ if(settings.fireBindingVersion!==1&&settings.fireKey==='Space')settings.fireKey=DEFAULT_SETTINGS.fireKey;
+ settings.fireBindingVersion=1;
+ if(!FPS_LIMITS.includes(settings.fpsLimit))settings.fpsLimit=0;
+ if(!RENDER_QUALITIES.includes(settings.renderQuality))settings.renderQuality=1;
+ settings.sensitivity=normalizeSensitivity(settings.sensitivity);
+ if(!RETICLE_PRESETS.includes(settings.reticlePreset))settings.reticlePreset='classic';
+ if(typeof settings.reticleCode!=='string')settings.reticleCode='';
+ if(settings.reticlePreset==='valorant'){try{parseValorantReticle(settings.reticleCode);}catch{settings.reticlePreset='classic';settings.reticleCode='';}}
+}
 function updateSettingsUI(){
  cancelKeyBinding?.();
  $('reticlePreset').value=settings.reticlePreset;$('reticleCode').value=settings.reticleCode;

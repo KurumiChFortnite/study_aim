@@ -314,13 +314,14 @@ kbd{background:#081420;border:1px solid #3a5871;border-bottom-width:3px;padding:
   <p id="reticleHelp" class="small">貼り付けると自動でプレビューします。「保存」でゲームに反映され、次回も使えます。通常時（P）の色・輪郭・中心点・内側／外側の線と、射撃エラーのオン／オフ・倍率に対応しています。「試し撃ち」で線の開きを確認できます。開く量・戻る速さは本ゲーム用の簡易動作で、武器ごとの挙動は再現しません。移動エラー、連射時の上線フェード、射撃エラーによる間隔の上書き、ADS・スコープ設定は対象外です。画面解像度により実ゲームと見え方が異なる場合があります。</p>
   <div class="setting-row"><label>🎮 パッド視点感度</label><div><input id="gamepadSensitivity" type="range" min="0.3" max="3.0" step="0.05"><span id="gamepadSensitivityValue"></span></div></div>
   <div class="setting-row"><label>視点操作</label><label class="check-card" style="margin:0"><input id="invertView" type="checkbox">上下左右を反転する</label></div>
+  <div class="setting-row"><label for="bindFire">発射キー／ボタン</label><button id="bindFire" class="secondary">クリックして変更</button></div>
   <div class="setting-row"><label>照準を中央へ戻すキー</label><button id="bindCenter" class="secondary">クリックして変更</button></div>
   <div class="setting-row"><label>前進キー</label><button id="bindMoveUp" class="secondary">クリックして変更</button></div>
   <div class="setting-row"><label>左移動キー</label><button id="bindMoveLeft" class="secondary">クリックして変更</button></div>
   <div class="setting-row"><label>後退キー</label><button id="bindMoveDown" class="secondary">クリックして変更</button></div>
   <div class="setting-row"><label>右移動キー</label><button id="bindMoveRight" class="secondary">クリックして変更</button></div>
   <div class="setting-row"><label>操作</label><div><kbd id="keyUpLabel"></kbd> <kbd id="keyLeftLabel"></kbd> <kbd id="keyDownLabel"></kbd> <kbd id="keyRightLabel"></kbd></div></div>
-  <p class="small">移動キーは自由に変更できます。設定は他の設定と同じくローカルストレージへ保存されます。矢印キーは視点操作です。🎮 PCパッドは左スティック＝移動、右スティック＝視点、R2/RT＝発射、OPTIONS/Menu＝一時停止、右スティック押し込み＝視点を中央へ戻します。</p>
+  <p class="small">移動キーと発射キーを変更できます。発射は変更ボタンを押してから、使いたいキーかマウスボタンを押してください（初期設定はマウス左ボタン）。Escで変更をキャンセルできます。「保存」でローカルストレージへ保存されます。矢印キーは視点操作です。🎮 PCパッドは左スティック＝移動、右スティック＝視点、R2/RT＝発射、OPTIONS/Menu＝一時停止、右スティック押し込み＝視点を中央へ戻します。</p>
   <div class="actions"><button id="saveSettings" class="primary">保存</button><button id="closeSettings" class="secondary">閉じる</button></div>
  </div>
 </div>
@@ -491,7 +492,7 @@ const RENDER_QUALITIES=[.75,1,2];
 // VALORANT hip-fire: 0.07 degrees per mouse count at sensitivity 1.
 const VALORANT_MOUSE_RADIANS_PER_COUNT=.07*Math.PI/180;
 function normalizeSensitivity(value){const n=Number(value);return Number.isFinite(n)&&n>=.001&&n<=10?Math.round(n*1000)/1000:DEFAULT_SETTINGS.sensitivity;}
-const DEFAULT_SETTINGS={fpsLimit:0,renderQuality:1,sensitivity:1,reticlePreset:'classic',reticleCode:'',gamepadSensitivity:1,invertView:false,centerKey:'KeyC',up:'KeyW',left:'KeyA',down:'KeyS',right:'KeyD'};
+const DEFAULT_SETTINGS={fpsLimit:0,renderQuality:1,sensitivity:1,reticlePreset:'classic',reticleCode:'',gamepadSensitivity:1,invertView:false,fireKey:'Mouse0',centerKey:'KeyC',up:'KeyW',left:'KeyA',down:'KeyS',right:'KeyD'};
 const RETICLE_PRESETS=['classic','cross','dot','circle','tshape','papa','valorant'];
 const NAMED_RETICLE_CODES={papa:'0;P;c;1;u;FFA500FF;o;1;d;1;z;3;0t;3;0l;0;0v;20;0g;1;0o;20;0a;0;0e;3;1t;0;1l;1;1v;1;1g;1;1o;0;1a;1;1m;0'};
 function reticleProfile(preset,code=''){return preset==='valorant'?parseValorantReticle(code):Object.hasOwn(NAMED_RETICLE_CODES,preset)?parseValorantReticle(NAMED_RETICLE_CODES[preset]):null;}
@@ -627,13 +628,15 @@ function bindEvents(){
  $('retryBtn').onclick=()=>{ $('resultModal').classList.add('hidden'); if(game.mode==='aim')startAimTraining(true);else startGame(true); };
  $('menuBtn').onclick=backToMenu;
 
- // PC：クリックでポインターロック、マウス移動で視点操作、クリックで発射
+ // PC：クリックでポインターロック、マウス移動で視点操作、設定したボタンで発射
  canvas.addEventListener('mousedown',e=>{
   if(!game.active)return;
   e.preventDefault();
   lockPointerForPlay();
-  fire();
+  if(settings.fireKey===`Mouse${e.button}`)fire();
  });
+ canvas.addEventListener('contextmenu',e=>e.preventDefault());
+ canvas.addEventListener('auxclick',e=>e.preventDefault());
  document.addEventListener('pointerlockchange',()=>{
   if(!game.active||!matchMedia('(pointer:fine)').matches)return;
   if(document.pointerLockElement!==canvas&&game.pauseStarted===0&&!game.pausedByMenu&&$('explainModal').classList.contains('hidden')&&$('settingsModal').classList.contains('hidden')&&$('resultModal').classList.contains('hidden'))pauseGame();
@@ -682,6 +685,7 @@ function bindEvents(){
  window.addEventListener('keydown',e=>{
   if(e.code==='Escape'&&game.active&&!game.pauseStarted&&!game.locked){e.preventDefault();pauseGame();return;}
   if(!game.active||game.pausedByMenu||!$('explainModal').classList.contains('hidden')||!$('settingsModal').classList.contains('hidden'))return;
+  if(e.code===settings.fireKey){e.preventDefault();if(!e.repeat)fire();}
   if([settings.up,settings.left,settings.down,settings.right].includes(e.code)){game.moveKeys[e.code]=true;e.preventDefault();}
   if(e.code===settings.centerKey){e.preventDefault();centerAim();}
   const step=.035*settings.sensitivity;
@@ -697,10 +701,36 @@ function bindEvents(){
  document.addEventListener('visibilitychange',()=>{if(document.hidden)pauseGame();});
  window.addEventListener('resize',resizeCanvas);
  setupKeyBinder('bindCenter','centerKey');
+ setupKeyBinder('bindFire','fireKey',true);
  setupKeyBinder('bindMoveUp','up'); setupKeyBinder('bindMoveLeft','left'); setupKeyBinder('bindMoveDown','down'); setupKeyBinder('bindMoveRight','right');
 }
-function setupKeyBinder(buttonId,prop){
- const b=$(buttonId); b.onclick=()=>{b.textContent='キーを押してください…';const h=e=>{e.preventDefault();settings[prop]=e.code;b.textContent=keyName(e.code);window.removeEventListener('keydown',h,true)};window.addEventListener('keydown',h,true)};
+let cancelKeyBinding=null;
+function setupKeyBinder(buttonId,prop,allowMouse=false){
+ const b=$(buttonId);let skipClick=false;
+ b.onclick=()=>{
+  if(skipClick){skipClick=false;return;}
+  cancelKeyBinding?.();
+  b.textContent=allowMouse?'キーかマウスボタンを押してください…':'キーを押してください…';
+  const finish=code=>{if(code)settings[prop]=code;cancelKeyBinding();};
+  const onKey=e=>{e.preventDefault();e.stopImmediatePropagation();if(e.repeat)return;finish(e.code==='Escape'?null:e.code);};
+  const onMouse=e=>{
+   // 保存・閉じる・別の割り当てボタンは通常どおり操作できる。
+   if(e.target.closest?.('button')&&e.target.closest('button')!==b)return;
+   if(e.button<0||e.button>4)return;
+   e.preventDefault();e.stopImmediatePropagation();
+   if(e.button===0&&e.target.closest?.('button')===b)skipClick=true;
+   finish(`Mouse${e.button}`);
+  };
+  cancelKeyBinding=()=>{
+   window.removeEventListener('keydown',onKey,true);
+   window.removeEventListener('mousedown',onMouse,true);
+   b.textContent=keyName(settings[prop]);cancelKeyBinding=null;
+  };
+  window.addEventListener('keydown',onKey,true);
+  if(allowMouse)window.addEventListener('mousedown',onMouse,true);
+ };
+ // マウス割り当て直後のメニュー表示・ボタンの再クリックを抑える。
+ if(allowMouse)b.addEventListener('contextmenu',e=>e.preventDefault());
 }
 function loadMenuSelections(){
  try{
@@ -719,9 +749,10 @@ function saveMenuSelections(){
  value.questionCount=selectedQuestionCount();
  try{localStorage.setItem(STORAGE.menuSelections,JSON.stringify(value));}catch(e){console.warn('メニュー選択設定を保存できませんでした:',e);}
 }
-function keyName(code){return code.replace('Key','').replace('Digit','').replace('Space','スペース').replace('Arrow','矢印');}
+function keyName(code){return ({Mouse0:'マウス左ボタン',Mouse1:'マウス中央ボタン',Mouse2:'マウス右ボタン',Mouse3:'マウス戻るボタン',Mouse4:'マウス進むボタン'})[code]||code.replace('Key','').replace('Digit','').replace('Space','スペース').replace('Arrow','矢印');}
 function loadSettings(){try{settings={...DEFAULT_SETTINGS,...JSON.parse(localStorage.getItem(STORAGE.settings)||'{}')}}catch{settings={...DEFAULT_SETTINGS}}if(!FPS_LIMITS.includes(settings.fpsLimit))settings.fpsLimit=0;if(!RENDER_QUALITIES.includes(settings.renderQuality))settings.renderQuality=1;settings.sensitivity=normalizeSensitivity(settings.sensitivity);if(!RETICLE_PRESETS.includes(settings.reticlePreset))settings.reticlePreset='classic';if(typeof settings.reticleCode!=='string')settings.reticleCode='';if(settings.reticlePreset==='valorant'){try{parseValorantReticle(settings.reticleCode);}catch{settings.reticlePreset='classic';settings.reticleCode='';}}}
 function updateSettingsUI(){
+ cancelKeyBinding?.();
  $('reticlePreset').value=settings.reticlePreset;$('reticleCode').value=settings.reticleCode;
  $('reticlePreset').onchange=()=>previewReticle();
  $('reticleCode').oninput=()=>previewReticle(true);
@@ -738,11 +769,12 @@ function updateSettingsUI(){
  $('sensitivityValue').onchange=()=>{const value=normalizeSensitivity($('sensitivityValue').value);$('sensitivity').value=value;$('sensitivityValue').value=value.toFixed(3);};
  $('gamepadSensitivity').oninput=()=>$('gamepadSensitivityValue').textContent=` ${Number($('gamepadSensitivity').value).toFixed(2)}`;
  $('bindCenter').textContent=keyName(settings.centerKey);
+ $('bindFire').textContent=keyName(settings.fireKey);
  $('bindMoveUp').textContent=keyName(settings.up);$('bindMoveLeft').textContent=keyName(settings.left);$('bindMoveDown').textContent=keyName(settings.down);$('bindMoveRight').textContent=keyName(settings.right);
  $('keyUpLabel').textContent=`前:${keyName(settings.up)}`;$('keyLeftLabel').textContent=`左:${keyName(settings.left)}`;$('keyDownLabel').textContent=`後:${keyName(settings.down)}`;$('keyRightLabel').textContent=`右:${keyName(settings.right)}`;
 }
 function saveSettings(){if(!previewReticle())return;settings.reticlePreset=$('reticlePreset').value;settings.reticleCode=$('reticleCode').value.trim();settings.fpsLimit=Number($('fpsLimit').value);settings.renderQuality=Number($('renderQuality').value);frameClock.nextDraw=0;frameClock.sampleStart=0;frameClock.drawnFrames=0;frameClock.maxFrameMs=0;settings.sensitivity=normalizeSensitivity($('sensitivityValue').value);settings.gamepadSensitivity=Number($('gamepadSensitivity').value);settings.invertView=$('invertView').checked;localStorage.setItem(STORAGE.settings,JSON.stringify(settings));updateSettingsUI();resizeCanvas();$('settingsModal').classList.add('hidden');if(game.settingsFromPause){$('pauseModal').classList.remove('hidden');game.settingsFromPause=false;}}
-function closeSettingsModal(){$('settingsModal').classList.add('hidden');if(game.settingsFromPause){$('pauseModal').classList.remove('hidden');game.settingsFromPause=false;}}
+function closeSettingsModal(){cancelKeyBinding?.();$('settingsModal').classList.add('hidden');if(game.settingsFromPause){$('pauseModal').classList.remove('hidden');game.settingsFromPause=false;}}
 function setYoutubePauseInteraction(enabled){$('youtubeWidget')?.classList.toggle('game-paused',enabled);}
 function pauseGame(){if(!game.active||game.pausedByMenu||game.pauseStarted)return;game.pausedByMenu=true;game.pauseStarted=performance.now();game.moveKeys={};game.velocityX=0;game.velocityZ=0;releasePointerForUi();setYoutubePauseInteraction(true);$('pauseModal').classList.remove('hidden');}
 function resumeGame(){if(!game.pausedByMenu)return;if(game.pauseStarted){game.pausedTotal+=performance.now()-game.pauseStarted;game.pauseStarted=0;}game.pausedByMenu=false;setYoutubePauseInteraction(false);$('pauseModal').classList.add('hidden');lockPointerForPlay();}

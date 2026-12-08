@@ -193,7 +193,7 @@ kbd{background:#081420;border:1px solid #3a5871;border-bottom-width:3px;padding:
   <div class="panel">
    <h2>⑤ ストッピング</h2>
    <div class="subject-grid" id="stoppingModeChecks">
-    <label class="check-card"><input type="radio" name="stoppingMode" value="required"><span class="grade-label">必要<br><small>移動中は弾が大きくずれる</small></span></label>
+    <label class="check-card"><input type="radio" name="stoppingMode" value="required"><span class="grade-label">必要<br><small>十分に減速すると弾がまっすぐ飛ぶ</small></span></label>
     <label class="check-card"><input type="radio" name="stoppingMode" value="straight" checked><span class="grade-label">常にまっすぐ<br><small>移動中も照準どおり</small></span></label>
    </div>
   </div>
@@ -482,7 +482,7 @@ const STORAGE={scores:'studyAimScoresV1',settings:'studyAimSettingsV1',menuSelec
 function selectedQuestionCount(){return document.querySelector('input[name="questionCount"]:checked')?.value==='15'?15:10;}
 const BASE_TARGET_DISTANCE=13.5;
 // Training approximations, deliberately independent of weapon balance patches.
-const MOVEMENT={speed:5.4,acceleration:45,deceleration:42,accurateSpeed:.75};
+const MOVEMENT={speed:5.4,acceleration:45,deceleration:42,accurateSpeedRatio:.6};
 const AIM_STORAGE='studyAimTrainingV1';
 const AIM_PREFERENCES='studyAimTrainingPreferencesV1';
 const MISS_COOLDOWN_MS=400;
@@ -923,8 +923,8 @@ function fire(){
 function fireAt(cx,cy){
  if(!game.active||game.locked||game.pausedByMenu||game.pauseStarted)return;const now=performance.now();if(now<game.cooldownUntil)return;
  if(game.mode==='aim'){fireAimTraining(cx,cy,now);return;}
- const moving=game.stoppingMode==='required'&&movementSpeed()>MOVEMENT.accurateSpeed;
- const spread=moving?Math.min(cw,ch)*(.12+Math.random()*.12):0;
+ const inaccuracy=movementInaccuracy(),moving=inaccuracy>0;
+ const spread=moving?Math.min(cw,ch)*(.12+Math.random()*.12)*inaccuracy:0;
  const angle=Math.random()*Math.PI*2;
  const shotX=moving?Math.max(12*DPR,Math.min(cw-12*DPR,cx+Math.cos(angle)*spread)):cx;
  const shotY=moving?Math.max(12*DPR,Math.min(ch-12*DPR,cy+Math.sin(angle)*spread)):cy;
@@ -1017,7 +1017,8 @@ function loop(now){
  drawArena(now,drawDt);
  updateCrosshair(now);
  if(game.active){
-  if(now-frameClock.lastHud>=50){const elapsed=trainingElapsed(now);$('timerText').textContent=formatTime(game.mode==='aim'?Math.max(0,game.durationMs-elapsed):elapsed);updateMovementStatus();frameClock.lastHud=now;}
+  if(now-frameClock.lastHud>=50){const elapsed=trainingElapsed(now);$('timerText').textContent=formatTime(game.mode==='aim'?Math.max(0,game.durationMs-elapsed):elapsed);frameClock.lastHud=now;}
+  updateMovementStatus();
   updateCooldown(now);
   if(!frameClock.sampleStart){frameClock.sampleStart=now;frameClock.drawnFrames=0;frameClock.maxFrameMs=0;}
   else{
@@ -1249,11 +1250,20 @@ function drawArena(now,dt){
  if(document.pointerLockElement!==canvas && matchMedia('(pointer:fine)').matches){ctx.textAlign='center';ctx.fillStyle='#d9f5ff';ctx.font=`700 ${13*DPR}px system-ui`;ctx.fillText('クリックで視点操作を開始',cw/2,ch-18*DPR);}
 }
 function movementSpeed(){return Math.hypot(game.velocityX||0,game.velocityZ||0);}
+function movementInaccuracy(){
+ if(game.stoppingMode!=='required')return 0;
+ const speedRatio=movementSpeed()/MOVEMENT.speed;
+ const threshold=MOVEMENT.accurateSpeedRatio;
+ return Math.max(0,Math.min(1,(speedRatio-threshold)/(1-threshold)));
+}
 function trainingElapsed(now){return (game.pauseStarted||now)-game.startTime-game.pausedTotal;}
 function updateMovementStatus(){
- const moving=movementSpeed()>MOVEMENT.accurateSpeed;
- $('movementStatus').textContent=game.stoppingMode==='straight'?'射撃精度：常にまっすぐ':moving?'移動中：射撃がぶれます':'停止精度：射撃OK';
- $('movementStatus').style.color=moving&&game.stoppingMode==='required'?'#ff6476':'#56e98b';
+ const moving=movementInaccuracy()>0;
+ const status=$('movementStatus');
+ const label=game.stoppingMode==='straight'?'射撃精度：常にまっすぐ':moving?'移動中：射撃がぶれます':'停止精度：射撃OK';
+ if(status.textContent===label)return;
+ status.textContent=label;
+ status.style.color=moving?'#ff6476':'#56e98b';
 }
 function setTrainingLabels(aim){
  const box=$('qNumber').closest('.hud-box');
@@ -1320,9 +1330,9 @@ function aimHitPart(screenX,screenY){
 }
 function fireAimTraining(cx,cy,now){
  if(trainingElapsed(now)>=game.durationMs){finishAimTraining();return;}
- const moving=game.stoppingMode==='required'&&movementSpeed()>MOVEMENT.accurateSpeed;
+ const inaccuracy=movementInaccuracy(),moving=inaccuracy>0;
  // Sample spread in angular space so resolution does not change its strength.
- const spread=moving?Math.min(.12,movementSpeed()/MOVEMENT.speed*.12):0;
+ const spread=inaccuracy*.12;
  const angle=Math.random()*Math.PI*2,radius=Math.sqrt(Math.random())*spread;
  const f=Math.min(cw,ch)*.92;
  const shotX=cx+Math.cos(angle)*radius*f,shotY=cy+Math.sin(angle)*radius*f;
@@ -1350,7 +1360,7 @@ function finishAimTraining(){
  $('resultModal').querySelector('h2').textContent=`${game.durationMs/1000}秒 エイム練習完了`;
  $('resultTime').textContent=`${game.kills} 撃破`;$('resultCorrect').textContent=game.kills;
  $('resultAccuracy').textContent=`${record.accuracy}%`;$('resultMisses').textContent=game.missShots;
- $('recordMessage').textContent=`HS ${game.headshots} / 胴体命中 ${game.bodyHits} / 移動中の発射 ${game.movingShots}回。${!saved?'記録を保存できませんでした。':isRecord?'ベスト記録を保存しました。':`ベスト ${old.kills}撃破。`}`;
+ $('recordMessage').textContent=`HS ${game.headshots} / 胴体命中 ${game.bodyHits} / 移動でぶれた射撃 ${game.movingShots}回。${!saved?'記録を保存できませんでした。':isRecord?'ベスト記録を保存しました。':`ベスト ${old.kills}撃破。`}`;
  $('resultModal').classList.remove('hidden');renderAimBest();
 }
 function drawAimTraining(now){
